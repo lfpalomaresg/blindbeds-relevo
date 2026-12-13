@@ -11,5 +11,5 @@ export default function TicketDetailPage({ params }: { params: Promise<{ id: str
   if (loading) return <p className="text-gray-500">Cargando...</p>;
   if (!org) return <p className="text-red-600">No tienes una organización activa.</p>;
 
-  return <TicketDetail orgId={org.id} ticketId={id} />;
+  return <TicketDetail key={id} orgId={org.id} ticketId={id} />;
 }

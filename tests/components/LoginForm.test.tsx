@@ -64,4 +64,14 @@ describe("LoginForm — enlace mágico", () => {
     expect(screen.getByText(/si .*está dado de alta/i)).toBeTruthy();
     expect(screen.queryByText(/signups not allowed/i)).toBeNull();
   });
+
+  it("el campo de email abre el teclado de correo y se autocompleta en el móvil", () => {
+    render(<LoginForm />);
+    const input = screen.getByLabelText(/email/i);
+    expect(input.getAttribute("type")).toBe("email");
+    expect(input.getAttribute("autocomplete")).toBe("email");
+    expect(input.getAttribute("inputmode")).toBe("email");
+    expect(input.getAttribute("autocapitalize")).toBe("none");
+    expect(input.getAttribute("spellcheck")).toBe("false");
+  });
 });

@@ -218,3 +218,170 @@ describe("TicketList", () => {
     expect(card.queryByRole("img")).toBeNull();
   });
 });
+
+describe("TicketList: robustez de red y lectura", () => {
+  it("si la lectura falla avisa y ofrece reintentar, no dice «no hay partes»", async () => {
+    setup({ selectErrors: { maintenance_tickets: { message: "connection reset" } } });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/no se pudieron cargar/i);
+    expect(screen.queryByText(/no hay partes/i)).toBeNull();
+    expect(screen.getByRole("button", { name: /reintentar/i })).toBeTruthy();
+  });
+
+  it("una caída de red al cambiar el estado avisa y vuelve a habilitar el botón", async () => {
+    setup({ user: { id: "user-mant" }, rpcThrows: ["change_ticket_status"] });
+    const card = within(await screen.findByRole("article", { name: "Grifo gotea" }));
+    fireEvent.click(card.getByRole("button", { name: /^en curso$/i }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/conexión|red/i);
+    expect(alert.textContent).not.toMatch(/Failed to fetch/);
+    // La lista se recarga tras el fallo: el botón se comprueba en el artículo nuevo.
+    const reloaded = within(await screen.findByRole("article", { name: "Grifo gotea" }));
+    await waitFor(() => {
+      expect(reloaded.getByRole("button", { name: /^en curso$/i }).hasAttribute("disabled")).toBe(false);
+    });
+  });
+
+  it("una RPC en vuelo no bloquea el mismo parte en otro filtro", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const fake = setup({ user: { id: "user-mant" } });
+    fake.options.rpcGate = { fn: "change_ticket_status", promise: gate };
+
+    const card = within(await screen.findByRole("article", { name: "Grifo gotea" }));
+    fireEvent.click(card.getByRole("button", { name: /^en curso$/i }));
+    // La primera RPC llega a salir antes de cambiar de contexto.
+    await waitFor(() => expect(fake.rpcCalls).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole("button", { name: /^todas$/i }));
+    // «Ascensor» solo existe en «todas»: asegura que el artículo es el de la lista nueva.
+    await screen.findByText("Ascensor");
+    const reloaded = within(screen.getByRole("article", { name: "Grifo gotea" }));
+    fireEvent.click(reloaded.getByRole("button", { name: /^cerrar$/i }));
+
+    await waitFor(() => expect(fake.rpcCalls).toHaveLength(2));
+    expect(fake.rpcCalls[1].args).toEqual({ p_ticket_id: "t1", p_from: "abierto", p_to: "cerrado" });
+
+    release();
+    await act(async () => { await Promise.resolve(); });
+  });
+
+  it("la RPC antigua que termina no habilita el botón de la RPC vigente", async () => {
+    let releaseA!: () => void;
+    let releaseB!: () => void;
+    const gateA = new Promise<void>((r) => { releaseA = r; });
+    const gateB = new Promise<void>((r) => { releaseB = r; });
+    const fake = setup({ user: { id: "user-mant" } });
+    fake.options.rpcGateQueue = { fn: "change_ticket_status", promises: [gateA, gateB] };
+
+    const card = within(await screen.findByRole("article", { name: "Grifo gotea" }));
+    fireEvent.click(card.getByRole("button", { name: /^en curso$/i }));
+    await waitFor(() => expect(fake.rpcCalls).toHaveLength(1));
+
+    fireEvent.click(screen.getByRole("button", { name: /^todas$/i }));
+    await screen.findByText("Ascensor");
+    const reloaded = within(screen.getByRole("article", { name: "Grifo gotea" }));
+    fireEvent.click(reloaded.getByRole("button", { name: /^cerrar$/i }));
+    await waitFor(() => expect(fake.rpcCalls).toHaveLength(2));
+
+    // Termina la RPC del filtro A: el botón del contexto vigente sigue deshabilitado.
+    releaseA();
+    await act(async () => { await Promise.resolve(); });
+    expect(reloaded.getByRole("button", { name: /^cerrar$/i }).hasAttribute("disabled")).toBe(true);
+
+    releaseB();
+    await act(async () => { await Promise.resolve(); });
+    await screen.findByText("Ascensor");
+    const again = within(screen.getByRole("article", { name: "Grifo gotea" }));
+    await waitFor(() => {
+      expect(again.getByRole("button", { name: /^cerrar$/i }).hasAttribute("disabled")).toBe(false);
+    });
+  });
+
+  it("un aviso del filtro anterior no se queda en la lista nueva", async () => {
+    setup({
+      user: { id: "user-mant" },
+      rpcResults: { change_ticket_status: { data: null, error: { message: "permission denied" } } },
+    });
+    const card = within(await screen.findByRole("article", { name: "Grifo gotea" }));
+    fireEvent.click(card.getByRole("button", { name: /^cerrar$/i }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/no se pudo cambiar el estado/i);
+
+    fireEvent.click(screen.getByRole("button", { name: /^todas$/i }));
+    await screen.findByText("Ascensor");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("un cambio en vuelo no deja botones bloqueados en el filtro nuevo", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const fake = setup({ user: { id: "user-mant" } });
+    fake.options.rpcGate = { fn: "change_ticket_status", promise: gate };
+
+    const card = within(await screen.findByRole("article", { name: "Grifo gotea" }));
+    fireEvent.click(card.getByRole("button", { name: /^en curso$/i }));
+    await waitFor(() => expect(fake.rpcCalls).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: /^todas$/i }));
+    await screen.findByText("Ascensor");
+    const reloaded = within(screen.getByRole("article", { name: "Grifo gotea" }));
+    expect(reloaded.getByRole("button", { name: /^cerrar$/i }).hasAttribute("disabled")).toBe(false);
+
+    release();
+    await act(async () => { await Promise.resolve(); });
+    expect(reloaded.getByRole("button", { name: /^cerrar$/i }).hasAttribute("disabled")).toBe(false);
+  });
+
+  it("una RPC tardía no pinta su aviso tras cambiar de filtro", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const fake = setup({
+      user: { id: "user-mant" },
+      rpcResults: { change_ticket_status: { data: null, error: { message: "permission denied" } } },
+    });
+    fake.options.rpcGate = { fn: "change_ticket_status", promise: gate };
+
+    const card = within(await screen.findByRole("article", { name: "Grifo gotea" }));
+    fireEvent.click(card.getByRole("button", { name: /^en curso$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^todas$/i }));
+    await screen.findByText("Ascensor");
+
+    release();
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Ascensor")).toBeTruthy();
+  });
+
+  it("una sesión diferida no pinta su aviso tras cambiar de filtro", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const fake = setup({ user: null });
+    fake.options.authGate = gate;
+
+    const card = within(await screen.findByRole("article", { name: "Grifo gotea" }));
+    fireEvent.click(card.getByRole("button", { name: /^cerrar$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^todas$/i }));
+    await screen.findByText("Ascensor");
+
+    release();
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(fake.rpcCalls).toHaveLength(0);
+  });
+
+  it("al cambiar de filtro no se enseñan los partes anteriores mientras carga", async () => {
+    state.fake = new FakeSupabase({ tables: { maintenance_tickets: TICKETS } });
+    render(<TicketList orgId={ORG} />);
+    await screen.findByText("Grifo gotea");
+    fireEvent.click(screen.getByRole("button", { name: /^todas$/i }));
+    expect(screen.queryByText("Grifo gotea")).toBeNull();
+    expect(await screen.findByText("Ascensor")).toBeTruthy();
+  });
+
+  it("tras una caída de red la lista se recarga para no quedarse desfasada", async () => {
+    const fake = setup({ user: { id: "user-mant" }, rpcThrows: ["change_ticket_status"] });
+    const card = within(await screen.findByRole("article", { name: "Grifo gotea" }));
+    fireEvent.click(card.getByRole("button", { name: /^en curso$/i }));
+    await screen.findByRole("alert");
+    await waitFor(() => expect(fake.callsTo("maintenance_tickets", "select").length).toBeGreaterThanOrEqual(2));
+  });
+});

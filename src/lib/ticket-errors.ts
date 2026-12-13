@@ -70,3 +70,16 @@ export const TICKET_PHOTO_UPLOAD_ERROR =
 /** Mensaje cuando el navegador no puede leer la foto elegida (el fichero cambió o ya no existe). */
 export const TICKET_PHOTO_READ_ERROR =
   "No se pudo leer la foto. Vuelve a elegirla, o crea el parte sin foto.";
+
+/**
+ * Fallo al *leer* un parte o la lista (RLS no lo provoca: sin filas llega vacío).
+ * Antes se confundía con «no encontrado» o con «no hay partes».
+ */
+export const TICKET_READ_ERROR =
+  "No se pudo cargar el parte. Revisa la conexión y vuelve a intentarlo.";
+export const TICKET_LIST_READ_ERROR =
+  "No se pudieron cargar los partes. Revisa la conexión y vuelve a intentarlo.";
+
+/** Fallo de red al cambiar el estado: la RPC no llegó a responder (resultado incierto). */
+export const TICKET_CHANGE_NETWORK_ERROR =
+  "No se pudo cambiar el estado del parte: fallo de conexión. Recarga la página para ver el estado real antes de repetirlo.";
