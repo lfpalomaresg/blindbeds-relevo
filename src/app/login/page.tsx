@@ -9,7 +9,7 @@ export default async function LoginPage({
   const errorMessage = loginErrorMessage((await searchParams).error);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
+    <div className="min-h-dvh flex items-center justify-center bg-gray-50 px-4 py-8">
       <div className="w-full max-w-sm space-y-6">
         <div className="text-center">
           <h1 className="text-2xl font-bold text-orange-600">Blindbeds Relevo</h1>

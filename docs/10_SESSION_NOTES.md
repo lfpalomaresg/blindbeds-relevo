@@ -4,6 +4,75 @@ Formato: **Hecho · Pendiente · Decidido**. La entrada más reciente arriba.
 
 ---
 
+## 2026-12-13 — Deuda de R8 cerrada, Next 16.5.1 por seguridad y UX móvil/escritorio (opencode, cloud)
+
+**Hecho**
+- `TicketDetail`: tres fallos que se mezclaban, separados con estado de lectura atado al id
+  (`src/components/tickets/TicketDetail.tsx`). Lectura fallida → «No se pudo cargar el parte» +
+  «Reintentar» (ya no «Parte no encontrado»); excepción de red al cambiar estado → aviso propio y el
+  botón nunca se queda «Guardando»; doble toque frena con guarda síncrona (`useRef`). El parte
+  anterior no se pinta mientras carga otro (`key={id}` en `src/app/tickets/[id]/page.tsx` y guarda por id).
+- `TicketList`: lectura fallida avisa y ofrece «Reintentar» (no «No hay partes»); la RPC con
+  excepción de red avisa y recarga la lista (`src/components/tickets/TicketList.tsx`). Textos nuevos
+  en `src/lib/ticket-errors.ts`.
+- Pruebas en rojo primero: 6 nuevos casos en `tests/components/TicketDetail.test.tsx` y
+  `TicketList.test.tsx`, más `selectErrors`/`rpcThrows` en `tests/harness/fake-supabase.ts`.
+- UX móvil/escritorio: `AppShell` (`src/components/AppShell.tsx`) saca la cabecera en `/login` y
+  `/auth/*`; antes el `min-h-screen` del login quedaba dentro de `main` (recuadro gris flotante y
+  scroll). Login a `min-h-dvh`; campo de email con `autocomplete`/`inputmode`/sin autocapitalizar;
+  objetivos táctiles ≥ 44 px (botones de acción, filtros 40 px, navegación 40 px).
+- Seguridad: `next` 16.4.3 → **16.5.1** (el build abortaba con `SecurityFatalError`; 6 avisos, uno de
+  ellos de `use cache`) y `npm audit fix` → **0 vulnerabilidades** (cross-spawn crítico,
+  dompurify alto, minimatch). Cabeceras ya presentes y verificadas por HTTP.
+- Verificación: `tsc`, `eslint` limpios; **773/773** unitarias (54 ficheros); **34/34 e2e** contra
+  Supabase local (móvil Pixel 7, 360/412 px, aislamiento entre hoteles, fotos, contraste en oscuro);
+  `next build` correcto. Navegador real: fallo de red inyectado en `change_ticket_status` → mensaje
+  propio y botón habilitado; lectura abortada → «No se pudo cargar» + Reintentar y recuperación.
+  Sin desbordamiento horizontal a 390 y 1280 px en login, panel, relevo, parte y detalle.
+
+**Careo (Codex, cuota fija; ronda 1 NO APTO → corregido)**
+- ALTA: el error de `ticket_updates` se descartaba y el historial salía vacío como si fuera completo → ahora lectura parcial fallida = error + Reintentar.
+- MEDIA: los botones se habilitaban antes de refrescar tras la RPC (ventana para reenviar el estado viejo) → siguen bloqueados hasta que llega la lectura nueva.
+- MEDIA: al cambiar `orgId`/filtro se veían y accionaban los datos anteriores → lista atada a `(orgId, filtro)` y lectura del detalle atada a `orgId+ticketId`.
+- MEDIA: el test de reintento no probaba recuperación → ahora arregla el fallo, reintenta y exige que aparezca el parte y desaparezca el aviso; añadidos historial y cambio de organización.
+- BAJA: `eslint-config-next` 16.4.3 → 16.5.1.
+- Ronda 2: faltaba el test de la ventana «RPC hecha, refresco pendiente» → añadido con lectura diferida
+  (`selectGate` en el arnés) y comprobado por mutación: sin el arreglo, el test falla.
+- Ronda 3: respuestas tardías de una RPC tras cambiar de parte o de filtro podían escribir avisos/recargas
+  en el contexto nuevo → token de contexto (`ctxRef`) en detalle y lista, con dos tests de RPC diferida
+  comprobados por mutación (sin la guarda, fallan).
+- Ronda 4: si `auth.getUser()` quedaba pendiente al cambiar de filtro, el aviso de «sin sesión» se
+  escribía en la lista nueva; también el `changing` de la lista vieja → guardas de contexto y test de
+  sesión diferida (falla sin la guarda).
+- Ronda 5: aviso y estado de botones heredados del contexto anterior → `error` y `changing` atados a la
+  clave `(orgId, filtro)` y al parte; tests de aviso heredado y de botón no bloqueado, comprobados por
+  mutación.
+- Ronda 6: el candado de concurrencia era global y una RPC vieja bloqueaba en silencio acciones del
+  contexto nuevo → candado por `(contexto, parte)`; tests que pulsan el botón nuevo y exigen su RPC,
+  comprobados por mutación.
+- Ronda 7: el candado del detalle era un solo hueco → conjunto por contexto; test A→B→A que exige
+  dos RPCs exactas y no una tercera de A, comprobado por mutación.
+- Ronda 8: el estado visual («Guardando» y botones) seguía siendo global → `savingKey` por contexto y
+  `changing` solo se pisa si el contexto sigue vigente; tests de resolución intercalada A/B con
+  cola de puertas, comprobados por mutación.
+- Tras corregir: 787/787 unitarias y 34/34 e2e de nuevo en verde.
+
+**Pendiente**
+- PR #27 abierta (`fix/relevo-robustez-ux-seguridad-20261214`) con CI verde (RLS real, lint sin
+  warnings, tipos, build) y Vercel preview OK; fusionar despliega producción: falta el OK del operador.
+- `TicketDetail`/`TicketList` sin CSP con nonce (la CSP solo fija `frame-ancestors`; requiere nonce en
+  `proxy.ts`): sigue fuera de alcance.
+- Dependabot #23–#26 quedan obsoletos con 16.5.1/audit fix: cerrarlos cuando el operador diga.
+
+**Decidido**
+- Un fallo de lectura no es «no encontrado»: se avisa y se reintenta; el «no encontrado» queda solo
+  para una respuesta vacía sin error (RLS o id inexistente).
+- Tras una excepción de red al cambiar el estado, la lista se recarga (el resultado es incierto); el
+  detalle no recarga a ciegas y pide recargar para ver el estado real.
+- Login y canje del enlace van sin cabecera: son pantallas de entrada a pantalla completa.
+
+---
+
 ## 2026-11-11 — Ronda 8 de automejora (Claude Code, desatendido) · rama `mejora/r8-relevo`
 
 Parte de `mejora/r7-relevo` (PR #21, sin fusionar); el PR de esta ronda va
