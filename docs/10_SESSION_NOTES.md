@@ -58,7 +58,8 @@ Formato: **Hecho · Pendiente · Decidido**. La entrada más reciente arriba.
 - Tras corregir: 787/787 unitarias y 34/34 e2e de nuevo en verde.
 
 **Pendiente**
-- Commit y PR: el gate de conclave pide sello.
+- PR #27 abierta (`fix/relevo-robustez-ux-seguridad-20261214`) con CI verde (RLS real, lint sin
+  warnings, tipos, build) y Vercel preview OK; fusionar despliega producción: falta el OK del operador.
 - `TicketDetail`/`TicketList` sin CSP con nonce (la CSP solo fija `frame-ancestors`; requiere nonce en
   `proxy.ts`): sigue fuera de alcance.
 - Dependabot #23–#26 quedan obsoletos con 16.5.1/audit fix: cerrarlos cuando el operador diga.
