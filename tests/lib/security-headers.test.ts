@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import nextConfig from "../../next.config";
+import { buildCsp } from "@/lib/csp";
 
 // Cabeceras de seguridad que Next añade a todas las respuestas (next.config.ts).
 // Producción (10/11/2026) solo enviaba HSTS: la app se podía enmarcar en otra
@@ -20,18 +21,24 @@ async function globalHeaders(): Promise<Record<string, string>> {
 }
 
 describe("cabeceras de seguridad (next.config.ts)", () => {
-  it("prohíbe enmarcar la app (X-Frame-Options y frame-ancestors)", async () => {
+  it("prohíbe enmarcar la app (X-Frame-Options en config y frame-ancestors en la CSP del proxy)", async () => {
     const h = await globalHeaders();
     expect(h["x-frame-options"]).toBe("DENY");
-    expect(h["content-security-policy"]).toMatch(/(^|;)\s*frame-ancestors 'none'\s*(;|$)/);
+    // La CSP vive en el proxy (necesita nonce por petición), no en next.config.
+    expect(h["content-security-policy"]).toBeUndefined();
+    expect(buildCsp("n", false)).toMatch(/(^|;)\s*frame-ancestors 'none'\s*(;|$)/);
   });
 
-  it("la CSP no restringe scripts ni estilos (Next inyecta inline sin nonce)", async () => {
-    const h = await globalHeaders();
-    const directives = h["content-security-policy"].split(";").map((d) => d.trim().split(/\s+/)[0]);
-    expect(directives).not.toContain("default-src");
-    expect(directives).not.toContain("script-src");
-    expect(directives).not.toContain("style-src");
+  it("la CSP del proxy restringe scripts con nonce (sin unsafe-inline) y deja los estilos", () => {
+    const csp = buildCsp("n", false);
+    const directives = Object.fromEntries(
+      csp.split(";").map((d) => d.trim().split(/\s+/)).map(([k, ...rest]) => [k, rest.join(" ")]),
+    );
+    expect(directives["script-src"]).toContain("'nonce-n'");
+    expect(directives["script-src"]).toContain("'strict-dynamic'");
+    expect(directives["script-src"]).not.toContain("'unsafe-inline'");
+    expect(directives["style-src"]).toContain("'unsafe-inline'");
+    expect(directives["default-src"]).toBe("'self'");
   });
 
   it("nosniff y Referrer-Policy sin ruta ni query hacia otros orígenes", async () => {

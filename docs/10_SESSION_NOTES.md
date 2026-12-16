@@ -2,6 +2,25 @@
 
 Formato: **Hecho · Pendiente · Decidido**. La entrada más reciente arriba.
 
+## 2026-12-16 — CSP con nonce en producción (opencode, cloud)
+
+- **Antes:** la CSP solo declaraba `frame-ancestors 'none'`; scripts y estilos quedaban sin
+  restringir, así que no protegía frente a XSS.
+- **Ahora:** `src/proxy.ts` genera un **nonce por petición** (`crypto.randomUUID` en base64), lo pone
+  en `x-nonce`/`Content-Security-Policy` de la request (Next lo aplica a sus scripts) y en todas las
+  respuestas. Política (`src/lib/csp.ts`): `default-src 'self'`, `script-src 'self' 'nonce-…'
+  'strict-dynamic'` (con `'unsafe-eval'` solo en desarrollo), `style-src 'self' 'unsafe-inline'`,
+  `img-src` con Supabase (URLs firmadas de fotos), `connect-src` Supabase (https y wss),
+  `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`.
+- **Config:** se quita la CSP estática de `next.config.ts` (una sola fuente; el proxy).
+- **Pruebas:** 5 de `buildCsp`, **6 del contrato del proxy** (nonce distinto por petición, en request y
+  respuesta, redirect por sesión/config y refresco de cookies con CSP) y las de cabeceras adaptadas;
+  **798/798** unitarias, `tsc` y
+  `eslint` limpios. Smoke en **modo producción** con navegador real: nonce en las 12 scripts (3 inline),
+  0 errores de consola, estilos intactos, `/dashboard` sigue redirigiendo a login.
+- **E2E:** no se pudo ejecutar la suite (otro stack local `blindbeds-supply` ocupaba 54321/54322); no se
+  tocó ese stack. Queda pendiente repetirla cuando el puerto esté libre.
+
 ---
 
 ## 2026-12-13 — Deuda de R8 cerrada, Next 16.5.1 por seguridad y UX móvil/escritorio (opencode, cloud)

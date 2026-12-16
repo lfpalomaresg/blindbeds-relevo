@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { hasSupabaseEnv, isPublicPath } from "@/lib/auth-paths";
+import { buildCsp } from "@/lib/csp";
 
 /**
  * Proxy de autenticación (Next 16: sustituye a `middleware.ts`).
@@ -8,12 +9,24 @@ import { hasSupabaseEnv, isPublicPath } from "@/lib/auth-paths";
  * verificado por Supabase. Si falta configuración, también se corta.
  */
 export async function proxy(request: NextRequest) {
+  // Nonce por petición: Next lo aplica a sus scripts y `strict-dynamic` deja
+  // cargar los chunks que esos scripts crean. Se pone también en la request
+  // (header que lee Next) y en todas las respuestas.
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const csp = buildCsp(nonce, process.env.NODE_ENV === "development", process.env.NEXT_PUBLIC_SUPABASE_URL);
+  request.headers.set("x-nonce", nonce);
+  request.headers.set("Content-Security-Policy", csp);
+  const withCsp = (res: NextResponse): NextResponse => {
+    res.headers.set("Content-Security-Policy", csp);
+    return res;
+  };
+
   if (isPublicPath(request.nextUrl.pathname)) {
-    return NextResponse.next();
+    return withCsp(NextResponse.next({ request }));
   }
 
   if (!hasSupabaseEnv()) {
-    return NextResponse.redirect(new URL("/login?error=config", request.url));
+    return withCsp(NextResponse.redirect(new URL("/login?error=config", request.url)));
   }
 
   let response = NextResponse.next({ request });
@@ -46,10 +59,10 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!user) {
-    return NextResponse.redirect(new URL("/login", request.url));
+    return withCsp(NextResponse.redirect(new URL("/login", request.url)));
   }
 
-  return response;
+  return withCsp(response);
 }
 
 export const config = {
