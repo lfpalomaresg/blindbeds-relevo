@@ -2,6 +2,13 @@
 
 Formato: **Hecho · Pendiente · Decidido**. La entrada más reciente arriba.
 
+## 2026-12-26 — La promesa deja de hablar de «dueño» (Claude, Mac)
+
+- **Hecho:** `docs/MVP.md` § 3. El producto no asigna averías a nadie (`assigned_to` existe en la base, sin pantalla que
+  lo use), así que «cada avería tiene dueño» pasa a la lista del NO. La web ya lo corrigió (web-blindbeds#51).
+- **Pendiente:** nada.
+- **Decidido:** frase vigente: «cada avería tiene su parte, con estado y foto».
+
 ## 2026-12-16 — CSP con nonce en producción (opencode, cloud)
 
 - **Antes:** la CSP solo declaraba `frame-ancestors 'none'`; scripts y estilos quedaban sin
