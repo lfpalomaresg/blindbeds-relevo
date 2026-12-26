@@ -14,8 +14,8 @@
 - **Nombre:** «Relevo de turno y partes de avería» (deja de llamarse «Suite»).
 
 ## 3. Promesa
-- **SÍ:** «lo que pasa en tu turno no se pierde en una libreta ni en WhatsApp; cada avería tiene dueño, estado y foto».
-- **NO (hasta construirlo):** notificación «al instante», «3 campos en 60 s», clasificación automática de averías, integración con el PMS.
+- **SÍ:** «lo que pasa en tu turno no se pierde en una libreta ni en WhatsApp; cada avería tiene su parte, con estado y foto». (26/12: antes decía «dueño»; el producto no asigna averías a nadie.)
+- **NO (hasta construirlo):** avería con «dueño» o responsable asignado, notificación «al instante», «3 campos en 60 s», clasificación automática de averías, integración con el PMS.
 - **Copy de Audit y de la web a corregir** (A3).
 
 ## 4. Flujo MVP
